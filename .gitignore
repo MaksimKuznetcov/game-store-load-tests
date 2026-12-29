@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.vscode/
+report.html
+*stats*.csv
+*failures*.csv
+*exceptions*.csv
