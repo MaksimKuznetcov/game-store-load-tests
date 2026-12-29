@@ -1,0 +1,90 @@
+name: Load Tests (Locust)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'Test scenario (buyer or race)'
+        required: true
+        type: choice
+        options:
+          - buyer
+          - race
+        default: buyer
+      load_profile:
+        description: 'Load profile (load, stress, spike)'
+        required: true
+        type: choice
+        options:
+          - load
+          - stress
+          - spike
+        default: load
+
+permissions:
+  contents: write
+
+jobs:
+  load-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout load tests repository
+        uses: actions/checkout@v4
+
+      - name: Checkout game-store-app repository
+        uses: actions/checkout@v4
+        with:
+          repository: MaksimKuznetcov/game-store-app
+          path: game-store-app
+
+      - name: Start application and PostgreSQL via Docker Compose
+        working-directory: game-store-app
+        run: docker compose up -d --build
+
+      - name: Wait for API healthcheck
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health > /dev/null; then
+              echo "GameStore API is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API did not become ready in time"
+          docker compose -f game-store-app/docker-compose.yml logs
+          exit 1
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Locust load tests
+        env:
+          SCENARIO: ${{ github.event.inputs.scenario || 'buyer' }}
+          LOAD_PROFILE: ${{ github.event.inputs.load_profile || 'load' }}
+        run: |
+          mkdir -p locust-report
+          locust -f locustfile.py --headless --host=http://localhost:8000 --html=locust-report/index.html
+
+      - name: Deploy Locust Report to GitHub Pages
+        if: always()
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: locust-report
+
+      - name: Stop Docker containers
+        if: always()
+        working-directory: game-store-app
+        run: docker compose down -v
