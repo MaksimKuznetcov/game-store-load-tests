@@ -79,8 +79,6 @@ python-engineio==4.16.1
     #   python-socketio
 python-socketio[client]==5.20.0
     # via locust
-pywin32==312
-    # via locust
 pyzmq==27.3.0
     # via locust
 requests==2.34.2
